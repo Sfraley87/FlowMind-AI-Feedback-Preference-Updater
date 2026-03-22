@@ -1,0 +1,429 @@
+{
+  "name": "FlowMind — AI Feedback Preference Updater",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "flowmind-feedback",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1200,
+        0
+      ],
+      "id": "node-webhook",
+      "name": "Webhook — FlowMind Feedback",
+      "webhookId": "flowmind-feedback-trigger"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-feedback-id",
+              "name": "feedbackId",
+              "value": "={{ $json.body.feedbackId }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-feedback-text",
+              "name": "feedbackText",
+              "value": "={{ $json.body.feedbackText }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-user-id",
+              "name": "userId",
+              "value": "={{ $json.body.userId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -960,
+        0
+      ],
+      "id": "node-set-feedback",
+      "name": "Set — Extract Feedback Fields"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Users",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "userId",
+              "lookupValue": "={{ $json.userId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -720,
+        0
+      ],
+      "id": "node-sheets-lookup",
+      "name": "Google Sheets — Lookup User Token",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "mglxzMtoO0q5iTUH",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-user-token",
+              "name": "userToken",
+              "value": "={{ $json.apiToken }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-feedback-id-2",
+              "name": "feedbackId",
+              "value": "={{ $('Set — Extract Feedback Fields').item.json.feedbackId }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-feedback-text-2",
+              "name": "feedbackText",
+              "value": "={{ $('Set — Extract Feedback Fields').item.json.feedbackText }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-user-id-2",
+              "name": "userId",
+              "value": "={{ $('Set — Extract Feedback Fields').item.json.userId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -480,
+        0
+      ],
+      "id": "node-set-token",
+      "name": "Set — Store Token + Feedback"
+    },
+    {
+      "parameters": {
+        "url": "=https://flowmind.app/api/preferences/schema",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.userToken }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -240,
+        0
+      ],
+      "id": "node-get-schema",
+      "name": "HTTP — Get Preferences Schema"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list",
+          "cachedResultName": "GPT-4O"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=You are an AI assistant that analyzes user feedback and decides what preference changes to make in the FlowMind app.\n\nYou will be given:\n1. The user's feedback text (which may include a title, description, and conversation log)\n2. The preferences schema (available options)\n\nYour task:\n- Analyze the full feedback carefully\n- Decide if any preference changes are warranted based on what the user expressed\n- If yes, output a JSON object that matches the preferences schema with ONLY the fields that should be changed\n- If no changes are needed, output an empty JSON object: {}\n\nIMPORTANT:\n- Output ONLY raw JSON, no markdown, no explanation\n- Only include fields you are confident should change\n- Base decisions solely on what the user expressed in their feedback\n\nUser Feedback:\n{{ $('Set — Store Token + Feedback').item.json.feedbackText }}\n\nPreferences Schema:\n{{ JSON.stringify($json) }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "node-openai",
+      "name": "OpenAI — Analyze Feedback",
+      "credentials": {
+        "openAiApi": {
+          "id": "GdfmyTc9F5FlZzZf",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-changes",
+              "leftValue": "={{ Object.keys(JSON.parse($json.output)).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        0
+      ],
+      "id": "node-if",
+      "name": "IF — AI Suggested Changes?"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://flowmind.app/api/preferences",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Set — Store Token + Feedback').item.json.userToken }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $('OpenAI — Analyze Feedback').item.json.output }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        -128
+      ],
+      "id": "node-patch-prefs",
+      "name": "HTTP — Apply Preference Changes"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://flowmind.app/api/admin/feedback/{{ $('Set — Store Token + Feedback').item.json.feedbackId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.FLOWMIND_ADMIN_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={\n  \"status\": \"reviewed\",\n  \"aiNotes\": {{ JSON.stringify('AI analysis complete. Changes applied: ' + $('OpenAI — Analyze Feedback').item.json.output) }},\n  \"changesApplied\": true\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        -128
+      ],
+      "id": "node-notify-admin-true",
+      "name": "HTTP — Mark Feedback Reviewed (Changed)"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://flowmind.app/api/admin/feedback/{{ $('Set — Store Token + Feedback').item.json.feedbackId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.FLOWMIND_ADMIN_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={\n  \"status\": \"reviewed\",\n  \"aiNotes\": \"AI analysis complete. No preference changes warranted based on feedback.\",\n  \"changesApplied\": false\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        128
+      ],
+      "id": "node-notify-admin-false",
+      "name": "HTTP — Mark Feedback Reviewed (No Change)"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook — FlowMind Feedback": {
+      "main": [
+        [
+          {
+            "node": "Set — Extract Feedback Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set — Extract Feedback Fields": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets — Lookup User Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets — Lookup User Token": {
+      "main": [
+        [
+          {
+            "node": "Set — Store Token + Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set — Store Token + Feedback": {
+      "main": [
+        [
+          {
+            "node": "HTTP — Get Preferences Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP — Get Preferences Schema": {
+      "main": [
+        [
+          {
+            "node": "OpenAI — Analyze Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI — Analyze Feedback": {
+      "main": [
+        [
+          {
+            "node": "IF — AI Suggested Changes?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — AI Suggested Changes?": {
+      "main": [
+        [
+          {
+            "node": "HTTP — Apply Preference Changes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP — Mark Feedback Reviewed (No Change)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP — Apply Preference Changes": {
+      "main": [
+        [
+          {
+            "node": "HTTP — Mark Feedback Reviewed (Changed)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "84c2a598-0009-49a2-b7b9-985705c28af9",
+  "meta": {
+    "instanceId": "41b9538f904e6a4c613136f9059a403582c2aac64350ef0da9fc201fc16cf494"
+  },
+  "id": "xuBjGdsZ7BgA6uwI",
+  "tags": []
+}
